@@ -8,11 +8,14 @@ import moakiee.ae2oc.compat.ae2.ManagedItemStorages;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.Unique;
 
 /** Routes only explicitly managed slots; other menus and slots retain upstream behavior. */
 @Mixin(value = AEBaseMenu.class, remap = false)
@@ -29,21 +32,35 @@ public abstract class MixinLogicalMenu {
     private void ae2oc_click(int index, int button, ClickType type, Player player, CallbackInfo ci) {
         var menu = (AEBaseMenu) (Object) this;
         if (LogicalMenuInteraction.click(menu, index, button, type, player)) { ci.cancel(); return; }
-        if (type != ClickType.QUICK_MOVE || index < 0 || index >= menu.slots.size()) return;
+        if (type == ClickType.QUICK_MOVE && ae2oc_transferFromPlayer(menu, index, player)) ci.cancel();
+    }
+
+    // MOVE_REGION bypasses clicked and calls quickMoveStack directly. Both entry points must
+    // transfer authoritative resources, never the GenericStack presentation returned by getItem().
+    @Inject(method = {"quickMoveStack", "m_7648_"}, at = @At("HEAD"), cancellable = true, require = 1)
+    private void ae2oc_quickMove(Player player, int index, CallbackInfoReturnable<ItemStack> cir) {
+        var menu = (AEBaseMenu) (Object) this;
+        if (LogicalMenuInteraction.click(menu, index, 0, ClickType.QUICK_MOVE, player)
+                || ae2oc_transferFromPlayer(menu, index, player)) cir.setReturnValue(ItemStack.EMPTY);
+    }
+
+    @Unique private boolean ae2oc_transferFromPlayer(AEBaseMenu menu, int index, Player player) {
+        if (index < 0 || index >= menu.slots.size()) return false;
         var source = menu.getSlot(index);
-        if (source.container != player.getInventory() || !source.mayPickup(player)) return;
+        if (source.container != player.getInventory() || !source.mayPickup(player)) return false;
         var stack = source.getItem().copy();
-        if (stack.isEmpty()) return;
+        if (stack.isEmpty()) return false;
         int before = stack.getCount();
         for (var destination : menu.slots) if (destination instanceof LogicalMenuSlot logical && logical.mayPlace(stack)) {
-            if (menu.isClientSide()) { ci.cancel(); return; }
+            if (menu.isClientSide()) return true;
             logical.safeInsert(stack, stack.getCount());
             if (stack.isEmpty()) break;
         }
         if (before != stack.getCount()) {
             source.set(stack);
             menu.broadcastChanges();
-            ci.cancel();
+            return true;
         }
+        return false;
     }
 }

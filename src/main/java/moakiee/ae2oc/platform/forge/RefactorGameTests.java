@@ -487,4 +487,55 @@ public final class RefactorGameTests {
                 "Reopened menu lifecycle did not conserve machine plus player resources");
         helper.succeed();
     }
+    @net.minecraft.gametest.framework.GameTest(template = "empty")
+    public static void moveRegionPreservesLogicalOutput(net.minecraft.gametest.framework.GameTestHelper helper) {
+        var pos = new net.minecraft.core.BlockPos(1, 1, 1);
+        helper.setBlock(pos, appeng.core.definitions.AEBlocks.INSCRIBER.block());
+        var machine = (appeng.blockentity.misc.InscriberBlockEntity) helper.getBlockEntity(pos);
+        var ports = moakiee.ae2oc.compat.ae2.ManagedItemStorages.slots(machine.getInternalInventory());
+        ports.get(3).write(new moakiee.ae2oc.api.ResourceAmount<>(appeng.api.stacks.AEItemKey.of(net.minecraft.world.item.Items.IRON_INGOT), 1000000));
+        var player = new net.minecraft.server.level.ServerPlayer(helper.getLevel().getServer(), helper.getLevel(),
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "review-region"));
+        player.connection = new net.minecraft.server.network.ServerGamePacketListenerImpl(helper.getLevel().getServer(),
+                new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND), player);
+        var menu = new appeng.menu.implementations.InscriberMenu(1, player.getInventory(), machine);
+        int index = -1;
+        for (var slot : menu.slots) if (slot instanceof moakiee.ae2oc.client.LogicalMenuSlot logical && logical.amount() == 1000000) index = slot.index;
+        menu.doAction(player, appeng.helpers.InventoryAction.MOVE_REGION, index, 0);
+        int actual = 0;
+        int wrappers = 0;
+        for (var stack : player.getInventory().items) {
+            if (stack.is(net.minecraft.world.item.Items.IRON_INGOT)) actual += stack.getCount();
+            if (appeng.api.stacks.GenericStack.isWrapped(stack)) wrappers++;
+        }
+        long remaining = ports.get(3).read() == null ? 0 : ports.get(3).read().amount();
+        helper.assertTrue(wrappers == 0 && remaining + actual == 1000000,
+                "MOVE_REGION ledger: remaining=" + remaining + ", realItems=" + actual + ", wrappers=" + wrappers);
+        helper.assertTrue(actual == 64, "MOVE_REGION did not transfer a legal stack");
+        for (int i = 0; i < player.getInventory().items.size(); i++)
+            player.getInventory().items.set(i, new net.minecraft.world.item.ItemStack(Items.STONE, 64));
+        player.getInventory().items.set(0, new net.minecraft.world.item.ItemStack(Items.IRON_INGOT, 63));
+        menu.quickMoveStack(player, index);
+        helper.assertTrue(ports.get(3).read().amount() == remaining - 1
+                        && player.getInventory().items.get(0).getCount() == 64,
+                "Partial direct quick-move did not restore rejected output");
+        menu.doAction(player, appeng.helpers.InventoryAction.MOVE_REGION, index, 0);
+        helper.assertTrue(ports.get(3).read().amount() == remaining - 1, "Full inventory lost output");
+        player.getInventory().clearContent();
+        var outputSlot = (moakiee.ae2oc.client.LogicalMenuSlot) menu.getSlot(index);
+        outputSlot.setSlotEnabled(false);
+        menu.doAction(player, appeng.helpers.InventoryAction.MOVE_REGION, index, 0);
+        helper.assertTrue(ports.get(3).read().amount() == remaining - 1 && player.getInventory().isEmpty(),
+                "MOVE_REGION extracted from a disabled slot");
+        outputSlot.setSlotEnabled(true);
+        player.getInventory().items.set(0, new net.minecraft.world.item.ItemStack(Items.GOLD_INGOT, 32));
+        int playerIndex = -1;
+        for (var slot : menu.slots) if (slot.container == player.getInventory() && slot.getSlotIndex() == 0) playerIndex = slot.index;
+        helper.assertTrue(playerIndex >= 0, "Player source slot missing");
+        menu.doAction(player, appeng.helpers.InventoryAction.MOVE_REGION, playerIndex, 0);
+        helper.assertTrue(ports.get(2).read() != null && ports.get(2).read().amount() == 32 && player.getInventory().isEmpty(),
+                "Player MOVE_REGION did not use logical insertion");
+        helper.succeed();
+    }
+
 }
