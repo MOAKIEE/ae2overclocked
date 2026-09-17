@@ -65,6 +65,7 @@ public final class MachinePerformanceBenchmark {
             int firstBatchLatencyTicks,
             double firstBatchLatencyMs,
             long totalItemsProduced,
+            List<Long> machineOutputs,
             double throughputItemsPerTick,
             double meanMspt,
             double p50Mspt,
@@ -109,6 +110,7 @@ public final class MachinePerformanceBenchmark {
     private static int firstBatchLatencyTicks = -1;
     private static double firstBatchLatencyMs = -1.0;
     private static long totalProducedItems = 0;
+    private static long[] machineOutputs;
     private static long[] tickDurationsNano;
     private static final List<ScenarioResult> RESULTS = new ArrayList<>();
 
@@ -221,6 +223,7 @@ public final class MachinePerformanceBenchmark {
                     firstBatchLatencyTicks = -1;
                     firstBatchLatencyMs = -1.0;
                     totalProducedItems = 0;
+                    machineOutputs = new long[SCENARIOS.get(currentScenarioIndex).machineCount()];
                     tickDurationsNano = new long[SCENARIOS.get(currentScenarioIndex).durationTicks()];
                 }
             }
@@ -249,10 +252,11 @@ public final class MachinePerformanceBenchmark {
                                     firstBatchLatencyMs = (System.nanoTime() - scenarioStartNano) / 1_000_000.0;
                                 }
                                 totalProducedItems += out.amount();
+                                machineOutputs[i] += out.amount();
                                 outSlot.write(null); // Drain output so processing never stalls
                             }
                         }
-                    }
+                    } else throw new IllegalStateException("Benchmark machine disappeared at " + machinePos);
                 }
 
                 measureTickIndex++;
@@ -281,6 +285,7 @@ public final class MachinePerformanceBenchmark {
 
     private static void finishScenario(ServerLevel level) {
         ScenarioSpec spec = SCENARIOS.get(currentScenarioIndex);
+        validateProduction(spec, machineOutputs, firstBatchLatencyTicks, firstBatchLatencyMs);
         long[] sorted = tickDurationsNano.clone();
         Arrays.sort(sorted);
         double sum = 0;
@@ -292,17 +297,18 @@ public final class MachinePerformanceBenchmark {
         double min = sorted[0] / 1_000_000.0;
         double max = sorted[sorted.length - 1] / 1_000_000.0;
         double throughput = (double) totalProducedItems / spec.durationTicks();
-        int latencyTicks = Math.max(0, firstBatchLatencyTicks);
-        double latencyMs = Math.max(0.0, firstBatchLatencyMs);
+        int latencyTicks = firstBatchLatencyTicks;
+        double latencyMs = firstBatchLatencyMs;
 
         String notes = switch (spec.loadType()) {
-            case IDLE -> "IDLE (0 items, sleeping backoff active)";
-            case BLOCKED -> "BLOCKED (output blocked, retry backoff active)";
+            case IDLE -> "IDLE (no input supplied; no production expected)";
+            case BLOCKED -> "BLOCKED (output slot filled with dirt; no export expected)";
             case PROCESSING -> "PROCESSING (steady-state production)";
             case MAX_PARALLEL -> "MAX_PARALLEL (unbounded throughput sprint)";
         };
 
         var result = new ScenarioResult(spec, latencyTicks, latencyMs, totalProducedItems,
+                Arrays.stream(machineOutputs).boxed().toList(),
                 throughput, mean, p50, p95, p99, min, max, notes);
         RESULTS.add(result);
 
@@ -323,6 +329,7 @@ public final class MachinePerformanceBenchmark {
     }
 
     private static void exportResults() {
+        if (RESULTS.size() != SCENARIOS.size()) throw new IllegalStateException("Incomplete benchmark suite");
         String osName = System.getProperty("os.name");
         String javaVersion = System.getProperty("java.version");
         String jvmName = System.getProperty("java.vm.name");
@@ -356,8 +363,6 @@ public final class MachinePerformanceBenchmark {
         sb.append("========================================================================================================================\n");
 
         String reportText = sb.toString();
-        System.out.print(reportText);
-        LOG.info("{}", reportText);
 
         // Build JSON representation
         StringBuilder json = new StringBuilder();
@@ -382,6 +387,7 @@ public final class MachinePerformanceBenchmark {
             json.append(String.format(Locale.ROOT, "      \"firstBatchLatencyTicks\": %d,\n", r.firstBatchLatencyTicks()));
             json.append(String.format(Locale.ROOT, "      \"firstBatchLatencyMs\": %.3f,\n", r.firstBatchLatencyMs()));
             json.append(String.format(Locale.ROOT, "      \"totalItemsProduced\": %d,\n", r.totalItemsProduced()));
+            json.append(String.format(Locale.ROOT, "      \"machineOutputs\": %s,\n", r.machineOutputs()));
             json.append(String.format(Locale.ROOT, "      \"throughputItemsPerTick\": %.4f,\n", r.throughputItemsPerTick()));
             json.append("      \"mspt\": {\n");
             json.append(String.format(Locale.ROOT, "        \"mean\": %.4f,\n", r.meanMspt()));
@@ -424,6 +430,24 @@ public final class MachinePerformanceBenchmark {
         } catch (Exception e) {
             LOG.error("Failed to write benchmark-results.json", e);
             throw new IllegalStateException("Benchmark completed but its JSON evidence could not be written", e);
+        }
+        System.out.print(reportText);
+        LOG.info("{}", reportText);
+    }
+
+    /** Fail closed when a timed run did not actually exercise every production machine. */
+    static void validateProduction(ScenarioSpec spec, long[] outputs, int latencyTicks, double latencyMs) {
+        if (outputs.length != spec.machineCount()) throw new IllegalStateException("Missing machine observations: " + spec.name());
+        boolean producing = spec.loadType() == LoadType.PROCESSING || spec.loadType() == LoadType.MAX_PARALLEL;
+        for (int i = 0; i < outputs.length; i++) {
+            if (producing ? outputs[i] <= 0 : outputs[i] != 0)
+                throw new IllegalStateException("Invalid production for " + spec.name() + " machine " + i + ": " + outputs[i]);
+        }
+        if (producing) {
+            if (latencyTicks < 1 || latencyTicks > spec.durationTicks() || !Double.isFinite(latencyMs) || latencyMs <= 0)
+                throw new IllegalStateException("No valid first batch observed: " + spec.name());
+        } else if (latencyTicks != -1 || latencyMs != -1) {
+            throw new IllegalStateException("Unexpected first batch in " + spec.name());
         }
     }
 

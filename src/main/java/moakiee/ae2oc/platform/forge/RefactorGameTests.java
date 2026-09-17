@@ -538,4 +538,30 @@ public final class RefactorGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void benchmarkRejectsMissingProduction(GameTestHelper helper) {
+        var processing = new MachinePerformanceBenchmark.ScenarioSpec("test", 2, MachinePerformanceBenchmark.LoadType.PROCESSING, 100);
+        MachinePerformanceBenchmark.validateProduction(processing, new long[]{40, 40}, 5, 250);
+        var idle = new MachinePerformanceBenchmark.ScenarioSpec("idle", 2, MachinePerformanceBenchmark.LoadType.IDLE, 100);
+        MachinePerformanceBenchmark.validateProduction(idle, new long[]{0, 0}, -1, -1);
+        var blocked = new MachinePerformanceBenchmark.ScenarioSpec("blocked", 2, MachinePerformanceBenchmark.LoadType.BLOCKED, 100);
+        MachinePerformanceBenchmark.validateProduction(blocked, new long[]{0, 0}, -1, -1);
+        var max = new MachinePerformanceBenchmark.ScenarioSpec("max", 2, MachinePerformanceBenchmark.LoadType.MAX_PARALLEL, 100);
+        Runnable[] invalid = {
+                () -> MachinePerformanceBenchmark.validateProduction(processing, new long[]{0, 0}, -1, -1),
+                () -> MachinePerformanceBenchmark.validateProduction(processing, new long[]{40, 0}, 5, 250),
+                () -> MachinePerformanceBenchmark.validateProduction(max, new long[]{40, 0}, 5, 250),
+                () -> MachinePerformanceBenchmark.validateProduction(processing, new long[]{40}, 5, 250),
+                () -> MachinePerformanceBenchmark.validateProduction(processing, new long[]{40, 40}, 0, 250),
+                () -> MachinePerformanceBenchmark.validateProduction(processing, new long[]{40, 40}, 101, 250),
+                () -> MachinePerformanceBenchmark.validateProduction(processing, new long[]{40, 40}, 5, Double.NaN),
+                () -> MachinePerformanceBenchmark.validateProduction(idle, new long[]{1, 0}, -1, -1)
+        };
+        for (var check : invalid) {
+            boolean rejected = false;
+            try { check.run(); } catch (IllegalStateException expected) { rejected = true; }
+            helper.assertTrue(rejected, "Benchmark accepted an incomplete or invalid production scenario");
+        }
+        helper.succeed();
+    }
 }

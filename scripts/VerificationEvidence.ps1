@@ -14,6 +14,49 @@ function Publish-CurrentBenchmarkReport {
     if ($parsed.success -ne $true -or $parsed.totalScenarios -ne 8 -or $parsed.scenarios.Count -ne 8) {
         throw "Benchmark results JSON from this run does not contain eight successful scenarios: $RunReportPath"
     }
+    $expected = @{
+        single_idle = @(1, 'IDLE'); single_processing = @(1, 'PROCESSING')
+        single_blocked = @(1, 'BLOCKED'); single_max_parallel = @(1, 'MAX_PARALLEL')
+        multi_idle = @(64, 'IDLE'); multi_processing = @(64, 'PROCESSING')
+        multi_blocked = @(64, 'BLOCKED'); multi_max_parallel = @(64, 'MAX_PARALLEL')
+    }
+    $seen = @{}
+    foreach ($scenario in $parsed.scenarios) {
+        $name = [string]$scenario.name
+        if (!$expected.ContainsKey($name) -or $seen.ContainsKey($name)) { throw "Unknown or duplicate benchmark scenario: $name" }
+        $seen[$name] = $true
+        $spec = $expected[$name]
+        if ($scenario.machineCount -ne $spec[0] -or $scenario.loadType -cne $spec[1] -or $scenario.durationTicks -ne 100) {
+            throw "Invalid benchmark scenario specification: $name"
+        }
+        $producing = $scenario.loadType -in @('PROCESSING', 'MAX_PARALLEL')
+        if ($null -eq $scenario.machineOutputs -or @($scenario.machineOutputs).Count -ne $scenario.machineCount) {
+            throw "Missing per-machine production evidence: $name"
+        }
+        [decimal]$total = 0
+        foreach ($amount in $scenario.machineOutputs) {
+            if ($null -eq $amount -or $amount -is [string] -or $amount -is [bool] -or
+                    [decimal]$amount -ne [math]::Truncate([decimal]$amount) -or
+                    ($producing -and $amount -le 0) -or (!$producing -and $amount -ne 0)) {
+                throw "Invalid per-machine production: $name"
+            }
+            $total += [decimal]$amount
+        }
+        if ($null -eq $scenario.totalItemsProduced -or $scenario.totalItemsProduced -ne $total -or
+                $null -eq $scenario.throughputItemsPerTick -or
+                [math]::Abs([double]$scenario.throughputItemsPerTick - [double]($total / 100)) -gt 0.0001 -or
+                [double]::IsNaN([double]$scenario.throughputItemsPerTick) -or [double]::IsInfinity([double]$scenario.throughputItemsPerTick)) {
+            throw "Inconsistent production totals: $name"
+        }
+        if ($null -eq $scenario.firstBatchLatencyTicks -or $null -eq $scenario.firstBatchLatencyMs) { throw "Missing latency evidence: $name" }
+        if ($producing) {
+            if ($scenario.firstBatchLatencyTicks -lt 1 -or $scenario.firstBatchLatencyTicks -gt 100 -or
+                    $scenario.firstBatchLatencyMs -le 0 -or [double]::IsNaN([double]$scenario.firstBatchLatencyMs) -or
+                    [double]::IsInfinity([double]$scenario.firstBatchLatencyMs)) { throw "Invalid first-batch latency: $name" }
+        } elseif ($scenario.firstBatchLatencyTicks -ne -1 -or $scenario.firstBatchLatencyMs -ne -1) {
+            throw "Unexpected first batch in non-producing scenario: $name"
+        }
+    }
     $null = New-Item -ItemType Directory -Force -Path (Split-Path $DestinationPath -Parent)
     Copy-Item -LiteralPath $RunReportPath -Destination $DestinationPath -Force
     return $parsed
