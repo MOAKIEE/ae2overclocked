@@ -215,4 +215,38 @@ final class AE2CSEnergySemantics {
             });
         });
     }
+    public static void pulverizerUpgradePreservesPaidEnergy(GameTestHelper helper) {
+        var pos = new net.minecraft.core.BlockPos(1, 1, 1);
+        helper.setBlock(pos, net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(
+                new net.minecraft.resources.ResourceLocation("ae2cs", "crystal_pulverizer")));
+        var machine = (io.github.lounode.ae2cs.common.block.entity.CrystalPulverizerBlockEntity) helper.getBlockEntity(pos);
+        machine.getInputInv().setItemDirect(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.FLINT));
+        ((appeng.api.networking.energy.IAEPowerStorage) machine).injectAEPower(8000, appeng.api.config.Actionable.MODULATE);
+        machine.serverTick();
+        var sync = (moakiee.ae2oc.compat.ae2cs.AE2CSStateSync) machine;
+        int paidBefore = sync.ae2oc$progress();
+        helper.assertTrue(paidBefore > 0 && paidBefore < 8000, "Upstream must have paid partial recipe energy");
+        double energyBefore = machine.getAECurrentPower();
+        machine.getUpgrades().setItemDirect(0, new net.minecraft.world.item.ItemStack(moakiee.ModItems.OVERCLOCK_CARD.get()));
+        machine.serverTick();
+        var tag = machine.saveWithFullMetadata();
+        helper.assertTrue(sync.ae2oc$progress() >= paidBefore || tag.contains("ae2ocProcessing"),
+                "Takeover discarded " + paidBefore + " paid AE; buffer=" + energyBefore
+                        + ", after=" + machine.getAECurrentPower());
+        for (int i = 0; i < 50; i++) machine.serverTick();
+        helper.assertTrue(machine.getOutputInv().getStackInSlot(0).is(net.minecraft.world.item.Items.GUNPOWDER)
+                        && machine.getOutputInv().getStackInSlot(0).getCount() == 1
+                        && machine.getInputInv().getStackInSlot(0).isEmpty() && machine.getAECurrentPower() == 0,
+                "Exactly 8000 AE must complete the original recipe after upgrade takeover");
+        machine.getInputInv().setItemDirect(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.FLINT));
+        ((appeng.api.networking.energy.IAEPowerStorage) machine).injectAEPower(8000, appeng.api.config.Actionable.MODULATE);
+        // Allow the shared processor's previous empty-input backoff to expire.
+        helper.runAfterDelay(110, () -> {
+            for (int i = 0; i < 10; i++) machine.serverTick();
+            helper.assertTrue(machine.getOutputInv().getStackInSlot(0).getCount() == 2
+                            && machine.getInputInv().getStackInSlot(0).isEmpty() && machine.getAECurrentPower() == 0,
+                    "Subsequent upgraded processing did not conserve resources and energy");
+            helper.succeed();
+        });
+    }
 }

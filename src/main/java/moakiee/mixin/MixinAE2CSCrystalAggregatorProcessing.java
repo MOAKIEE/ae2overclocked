@@ -38,6 +38,8 @@ public abstract class MixinAE2CSCrystalAggregatorProcessing {
     private void ae2oc_tick(CallbackInfo ci) {
         var self = (CrystalAggregatorBlockEntity) (Object) this;
         var adapter = ae2oc_adapter();
+        // Finish an already-paid upstream recipe before transferring ownership.
+        if (!adapter.hasPendingBatch() && ((moakiee.ae2oc.compat.ae2cs.AE2CSStateSync) self).ae2oc$progress() > 0) return;
         boolean powered = self.getAECurrentPower() > 0;
         if (adapter.tick() != null) {
             moakiee.ae2oc.compat.ae2cs.AE2CSStateSync.sync(self, powered, adapter);

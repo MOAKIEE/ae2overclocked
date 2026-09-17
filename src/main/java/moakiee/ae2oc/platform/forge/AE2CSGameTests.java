@@ -10,6 +10,11 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Ae2Overclocked.MODID)
 @PrefixGameTestTemplate(false)
 public final class AE2CSGameTests {
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void pulverizerUpgradePreservesPaidEnergy(GameTestHelper helper) {
+        if (!net.minecraftforge.fml.ModList.get().isLoaded("ae2cs")) { helper.succeed(); return; }
+        AE2CSEnergySemantics.pulverizerUpgradePreservesPaidEnergy(helper);
+    }
     @GameTest(template = "empty")
     public static void entropyRealBreakDiscardsFluidWithoutBatch(GameTestHelper helper) {
         if (!net.minecraftforge.fml.ModList.get().isLoaded("ae2cs")) { helper.succeed(); return; }
