@@ -171,6 +171,10 @@ final class ExtendedInscriberRecipes {
         // A second lane can complete while the first global 800 ms animation is still active.
         var lane1Output = ManagedItemStorages.slots(source.getIndexInventory(1)).get(3);
         lane1Output.write(new ResourceAmount<AEKey>(AEItemKey.of(Items.COBBLESTONE), 64));
+        clientCopy.load(source.getUpdateTag());
+        helper.assertTrue(visuals.ae2oc$visualResult(clientCopy.getIndexInventory(0)).is(Items.GOLD_INGOT)
+                        && visuals.ae2oc$visualResult(clientCopy.getIndexInventory(3)).is(Items.DIAMOND),
+                "Ordinary update erased active lane animation results");
         var second = source.saveWithFullMetadata();
         putVisualBatch(second, 1, Items.EMERALD);
         source.load(second);

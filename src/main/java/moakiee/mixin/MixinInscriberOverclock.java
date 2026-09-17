@@ -85,13 +85,19 @@ public abstract class MixinInscriberOverclock implements InscriberVisualState {
     @Inject(method = "readFromStream", at = @At("TAIL"))
     private void ae2oc_readVisualResult(FriendlyByteBuf data, CallbackInfoReturnable<Boolean> cir) {
         boolean visualSmash = data.readBoolean();
-        ae2oc_visualResult = data.readItem();
+        var result = data.readItem();
         if (visualSmash) {
             var self = (InscriberBlockEntity) (Object) this;
             // Restart even if a fast preceding animation has not yet cleared itself client-side.
             self.setSmash(false);
             self.setSmash(true);
+            ae2oc_visualResult = result;
         }
+    }
+
+    @Inject(method = "setSmash", at = @At("TAIL"))
+    private void ae2oc_clearFinishedVisual(boolean smash, CallbackInfo ci) {
+        if (!smash) ae2oc_visualResult = ItemStack.EMPTY;
     }
 
     @Inject(method = "pushOutResult", at = @At("HEAD"), cancellable = true)

@@ -89,6 +89,9 @@ public final class InscriberGameTests {
         helper.assertTrue(source.getInternalInventory().getStackInSlot(3).is(Items.GOLD_INGOT),
                 "Visual sync changed completed output ownership");
 
+        clientCopy.load(source.getUpdateTag());
+        helper.assertTrue(((InscriberVisualState) clientCopy).ae2oc$visualResult().is(Items.GOLD_INGOT),
+                "Ordinary update erased the in-progress completion visual");
         var second = source.saveWithFullMetadata();
         second.put("ae2ocProcessing", ProcessingCodec.write(new ProcessingState<AEKey>("test:visual-second",
                 List.of(new ResourceAmount<>(AEItemKey.of(Items.IRON_INGOT), 1)),

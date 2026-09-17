@@ -79,7 +79,10 @@ public abstract class MixinExInscriberPersistence implements ExtendedInscriberVi
     @Inject(method = "readFromStream", at = @At("TAIL"))
     private void ae2oc_readVisuals(FriendlyByteBuf data, CallbackInfoReturnable<Boolean> cir) {
         boolean pulse = data.readBoolean();
-        for (int i = 0; i < ae2oc_visualResults.length; i++) ae2oc_visualResults[i] = data.readItem();
+        for (int i = 0; i < ae2oc_visualResults.length; i++) {
+            var result = data.readItem();
+            if (pulse) ae2oc_visualResults[i] = result;
+        }
         if (pulse) {
             ae2oc_visualSmash = true;
             ae2oc_visualClientStart = System.currentTimeMillis();
@@ -100,6 +103,7 @@ public abstract class MixinExInscriberPersistence implements ExtendedInscriberVi
     private void ae2oc_clearVisualSmash(boolean smash, CallbackInfo ci) {
         if (ae2oc_visualSmash && !smash) {
             ae2oc_visualSmash = false;
+            java.util.Arrays.fill(ae2oc_visualResults, ItemStack.EMPTY);
             ci.cancel();
         }
     }
