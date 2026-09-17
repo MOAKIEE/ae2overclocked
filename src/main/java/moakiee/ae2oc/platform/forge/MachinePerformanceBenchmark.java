@@ -240,10 +240,10 @@ public final class MachinePerformanceBenchmark {
                     BlockPos machinePos = new BlockPos(800 + col * 3, 64, 800 + row * 3);
                     var be = level.getBlockEntity(machinePos);
                     if (be instanceof InscriberBlockEntity machine) {
+                        ResourceAmount<AEKey> out = observeOutput(spec, machine);
                         if (spec.loadType() == LoadType.PROCESSING || spec.loadType() == LoadType.MAX_PARALLEL) {
                             var slots = ManagedItemStorages.slots(machine.getInternalInventory());
                             LocalResourceSlot outSlot = slots.get(3);
-                            ResourceAmount<AEKey> out = outSlot.read();
                             if (out != null && out.amount() > 0 && out.key().equals(AEItemKey.of(AEItems.LOGIC_PROCESSOR_PRINT.asItem()))) {
                                 if (firstBatchLatencyTicks < 0) {
                                     // Report elapsed world ticks from priming, not the sampling index: the index
@@ -433,6 +433,20 @@ public final class MachinePerformanceBenchmark {
         }
         System.out.print(reportText);
         LOG.info("{}", reportText);
+    }
+
+    /** Observe every load type; zero-filled counters are not evidence of an unchanged output. */
+    static ResourceAmount<AEKey> observeOutput(ScenarioSpec spec, InscriberBlockEntity machine) {
+        var out = ManagedItemStorages.slots(machine.getInternalInventory()).get(3).read();
+        if (spec.loadType() == LoadType.IDLE && out != null)
+            throw new IllegalStateException("Unexpected idle output: " + spec.name());
+        if (spec.loadType() == LoadType.BLOCKED && (out == null || out.amount() != 64
+                || !out.key().equals(AEItemKey.of(Items.DIRT))))
+            throw new IllegalStateException("Blocked output changed: " + spec.name());
+        if ((spec.loadType() == LoadType.PROCESSING || spec.loadType() == LoadType.MAX_PARALLEL)
+                && out != null && !out.key().equals(AEItemKey.of(AEItems.LOGIC_PROCESSOR_PRINT.asItem())))
+            throw new IllegalStateException("Unexpected production item: " + spec.name());
+        return out;
     }
 
     /** Fail closed when a timed run did not actually exercise every production machine. */

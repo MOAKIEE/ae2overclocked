@@ -546,8 +546,22 @@ public final class RefactorGameTests {
         MachinePerformanceBenchmark.validateProduction(idle, new long[]{0, 0}, -1, -1);
         var blocked = new MachinePerformanceBenchmark.ScenarioSpec("blocked", 2, MachinePerformanceBenchmark.LoadType.BLOCKED, 100);
         MachinePerformanceBenchmark.validateProduction(blocked, new long[]{0, 0}, -1, -1);
+        var pos = new net.minecraft.core.BlockPos(1, 1, 1);
+        helper.setBlock(pos, appeng.core.definitions.AEBlocks.INSCRIBER.block());
+        var machine = (appeng.blockentity.misc.InscriberBlockEntity) helper.getBlockEntity(pos);
+        var output = moakiee.ae2oc.compat.ae2.ManagedItemStorages.slots(machine.getInternalInventory()).get(3);
+        MachinePerformanceBenchmark.observeOutput(idle, machine);
+        output.write(new ResourceAmount<>(AEItemKey.of(Items.DIRT), 64));
+        MachinePerformanceBenchmark.observeOutput(blocked, machine);
+        output.write(new ResourceAmount<>(AEItemKey.of(Items.GOLD_INGOT), 1));
         var max = new MachinePerformanceBenchmark.ScenarioSpec("max", 2, MachinePerformanceBenchmark.LoadType.MAX_PARALLEL, 100);
         Runnable[] invalid = {
+                () -> MachinePerformanceBenchmark.observeOutput(idle, machine),
+                () -> MachinePerformanceBenchmark.observeOutput(blocked, machine),
+                () -> MachinePerformanceBenchmark.observeOutput(processing, machine),
+                () -> { output.write(null); MachinePerformanceBenchmark.observeOutput(blocked, machine); },
+                () -> { output.write(new ResourceAmount<>(AEItemKey.of(Items.DIRT), 63));
+                    MachinePerformanceBenchmark.observeOutput(blocked, machine); },
                 () -> MachinePerformanceBenchmark.validateProduction(processing, new long[]{0, 0}, -1, -1),
                 () -> MachinePerformanceBenchmark.validateProduction(processing, new long[]{40, 0}, 5, 250),
                 () -> MachinePerformanceBenchmark.validateProduction(max, new long[]{40, 0}, 5, 250),
