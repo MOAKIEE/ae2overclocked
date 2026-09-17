@@ -500,7 +500,12 @@ public final class ClientInteractionSmokeTest {
         var logicalSlots = ExtendedInscriberHelper.getLogicalSlots(minecraft.screen);
         long enabled = logicalSlots.stream().filter(LogicalMenuSlot::isSlotEnabled).count();
         if (enabled != 4 || outputs.get(0).isSlotEnabled() || !outputs.get(3).isSlotEnabled()) {
-            fail("ExtendedInscriber Page 3 did not isolate exactly its four logical slots: enabled=" + enabled);
+            // The page field packet can arrive before the screen applies that page to its slots.
+            // Keep the same isolation condition, but allow the render update within the phase timeout.
+            if (waited % 20 == 0) {
+                LOGGER.info("Client interaction smoke: waiting for Page 3 slot state, enabled={}, lane0={}, lane3={}",
+                        enabled, outputs.get(0).isSlotEnabled(), outputs.get(3).isSlotEnabled());
+            }
             return;
         }
         var lane3 = unwrap(outputs.get(3).getItem());
