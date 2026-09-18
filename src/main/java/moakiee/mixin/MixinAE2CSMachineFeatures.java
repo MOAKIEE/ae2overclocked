@@ -12,6 +12,13 @@ import org.spongepowered.asm.mixin.Shadow;
 public abstract class MixinAE2CSMachineFeatures implements MachineFeatures {
     @Shadow public abstract MachineComponentContainer getMachineComponents();
 
+    @Override public void ae2oc$restoreLoadedEnergy() {
+        var components = getMachineComponents();
+        if (components != null && components.hasComponent(EnergyComponent.class)) {
+            ((MachineFeatures) components.get(EnergyComponent.class)).ae2oc$restoreLoadedEnergy();
+        }
+    }
+
     @Override public void ae2oc$refreshEnergy() {
         var components = getMachineComponents();
         if (components != null && components.hasComponent(EnergyComponent.class)) {

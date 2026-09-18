@@ -30,4 +30,14 @@ public abstract class MixinMachineFeatures implements UpgradeProfileOwner, moaki
         try { features.ae2oc$refreshEnergy(); features.ae2oc$refreshCapacity(); }
         finally { ae2oc_refreshing = false; }
     }
+
+    // AEBaseBlockEntity.load is the outer boundary: subclass loadTag implementations restore
+    // upgrades after their superclass has already read and clamped the energy buffer. Stream-only
+    // client updates return before this call and must never replay persisted energy.
+    @Inject(method = {"load", "m_142466_"}, at = @At(value = "INVOKE",
+            target = "Lappeng/blockentity/AEBaseBlockEntity;loadTag(Lnet/minecraft/nbt/CompoundTag;)V",
+            shift = At.Shift.AFTER), require = 1)
+    private void ae2oc_restoreLoadedEnergy(net.minecraft.nbt.CompoundTag tag, CallbackInfo ci) {
+        if (this instanceof MachineFeatures features) features.ae2oc$restoreLoadedEnergy();
+    }
 }

@@ -23,6 +23,69 @@ public final class RefactorGameTests {
     private static final int UNLOAD_CHUNK_Z = 96;
 
     @GameTest(template = "empty")
+    public static void freshLoadPreservesExpandedAE2Energy(GameTestHelper helper) {
+        verifyFreshEnergyLoad(helper, List.of("ae2:inscriber", "expatternprovider:ex_inscriber",
+                "expatternprovider:circuit_cutter", "advanced_ae:reaction_chamber"));
+    }
+
+    @GameTest(template = "empty")
+    public static void freshLoadPreservesExpandedComponentEnergy(GameTestHelper helper) {
+        verifyFreshEnergyLoad(helper, List.of("ae2cs:crystal_pulverizer", "ae2cs:crystal_aggregator",
+                "ae2cs:circuit_etcher", "ae2cs:entropy_variation_reaction_chamber"));
+    }
+
+    private static void verifyFreshEnergyLoad(GameTestHelper helper, List<String> machines) {
+        var sourcePos = new BlockPos(1, 1, 1);
+        var targetPos = new BlockPos(3, 1, 1);
+        for (var id : machines) {
+            var key = ResourceLocation.parse(id);
+            if (!ForgeRegistries.BLOCKS.containsKey(key)) continue;
+            helper.setBlock(sourcePos, net.minecraft.world.level.block.Blocks.AIR);
+            helper.setBlock(targetPos, net.minecraft.world.level.block.Blocks.AIR);
+            helper.setBlock(sourcePos, ForgeRegistries.BLOCKS.getValue(key));
+            helper.setBlock(targetPos, ForgeRegistries.BLOCKS.getValue(key));
+            var source = (appeng.blockentity.AEBaseBlockEntity) helper.getBlockEntity(sourcePos);
+            var target = (appeng.blockentity.AEBaseBlockEntity) helper.getBlockEntity(targetPos);
+            var sourceEnergy = (appeng.api.networking.energy.IAEPowerStorage) source;
+            var targetEnergy = (appeng.api.networking.energy.IAEPowerStorage) target;
+            var sourceUpgrades = ((appeng.api.upgrades.IUpgradeableObject) source).getUpgrades();
+            var targetUpgrades = ((appeng.api.upgrades.IUpgradeableObject) target).getUpgrades();
+            double base = sourceEnergy.getAEMaxPower();
+            var empty = target.saveWithFullMetadata();
+            sourceUpgrades.setItemDirect(0, new net.minecraft.world.item.ItemStack(moakiee.ModItems.SUPER_ENERGY_CARD.get()));
+            sourceEnergy.injectAEPower(base * 10, appeng.api.config.Actionable.MODULATE);
+            double expected = sourceEnergy.getAECurrentPower();
+            helper.assertTrue(expected == base * 10, "Expanded buffer fixture did not charge: " + id);
+            var saved = source.saveWithFullMetadata();
+            target.load(saved);
+            helper.assertTrue(targetUpgrades.isInstalled(moakiee.ModItems.SUPER_ENERGY_CARD.get())
+                            && targetEnergy.getAECurrentPower() == expected,
+                    "Fresh load truncated energy with its card still installed: " + id
+                            + ", expected=" + expected + ", actual=" + targetEnergy.getAECurrentPower());
+            target.load(saved);
+            helper.assertTrue(targetEnergy.getAECurrentPower() == expected, "Repeated load added energy: " + id);
+            targetEnergy.extractAEPower(7, appeng.api.config.Actionable.MODULATE, appeng.api.config.PowerMultiplier.ONE);
+            target.load(source.getUpdateTag());
+            helper.assertTrue(targetEnergy.getAECurrentPower() == expected - 7,
+                    "Visual update replayed stored energy: " + id);
+            targetUpgrades.setItemDirect(0, net.minecraft.world.item.ItemStack.EMPTY);
+            helper.assertTrue(targetEnergy.getAECurrentPower() == base && targetEnergy.getAEMaxPower() == base,
+                    "Removing a restored energy card did not clamp immediately: " + id);
+            target.load(saved);
+            // Upstream upgrade NBT overlays listed slots; clear the fixture before loading an empty save.
+            targetUpgrades.clear();
+            target.load(empty);
+            helper.assertTrue(targetEnergy.getAECurrentPower() == 0 && targetEnergy.getAEMaxPower() == base
+                            && !targetUpgrades.isInstalled(moakiee.ModItems.SUPER_ENERGY_CARD.get()),
+                    "Empty save retained energy or expanded capacity: " + id);
+            sourceUpgrades.setItemDirect(0, net.minecraft.world.item.ItemStack.EMPTY);
+            target.load(source.saveWithFullMetadata());
+            helper.assertTrue(targetEnergy.getAECurrentPower() == base, "Unupgraded energy load changed: " + id);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void parallelCardMutexRejectsSecondCardAndAllowsReplacement(GameTestHelper helper) {
         var pos = new BlockPos(1, 1, 1);
         helper.setBlock(pos, appeng.core.definitions.AEBlocks.INSCRIBER.block());
