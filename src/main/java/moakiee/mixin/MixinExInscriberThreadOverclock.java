@@ -42,7 +42,9 @@ public abstract class MixinExInscriberThreadOverclock implements InscriberThread
         // product and extracts the consumed inputs. Cancelling that tick for a freshly installed card would
         // freeze finalStep, leave smash set and keep the lane's auto-feed rejected, so let the lane finish.
         if (isSmash()) return;
-        var result = ae2oc$getAdapter().tick();
+        var adapter = ae2oc$getAdapter();
+        if (!adapter.hasPendingBatch() && processingTime > 0) return;
+        var result = adapter.tick();
         if (result != null) {
             // The custom path replaces the upstream body, so it must also run the lane's auto-export.
             if (moakiee.ae2oc.compat.extendedae.ExtendedInscriberExport.push(host, getInternalInventory()))

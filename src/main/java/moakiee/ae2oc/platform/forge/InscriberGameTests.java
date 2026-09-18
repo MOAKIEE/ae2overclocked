@@ -28,6 +28,27 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Ae2Overclocked.MODID)
 @PrefixGameTestTemplate(false)
 public final class InscriberGameTests {
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void inscriberUpgradeBeforeSmashPreservesPaidEnergy(GameTestHelper helper) {
+        var pos = new BlockPos(1, 1, 1);
+        helper.setBlock(pos.west(), AEBlocks.CREATIVE_ENERGY_CELL.block());
+        helper.setBlock(pos, AEBlocks.INSCRIBER.block());
+        var host = (InscriberBlockEntity) helper.getBlockEntity(pos);
+        var slots = ManagedItemStorages.slots(host.getInternalInventory());
+        MachineProgressVerification.paidEnergyTakeover(helper, host, null, host::getProcessingTime, () -> {
+            slots.get(0).write(new ResourceAmount<AEKey>(AEItemKey.of(AEItems.LOGIC_PROCESSOR_PRESS.asItem()), 1));
+            slots.get(2).write(new ResourceAmount<AEKey>(AEItemKey.of(Items.GOLD_INGOT), 1));
+        }, () -> helper.assertTrue(slots.get(2).read() == null && slots.get(0).read().amount() == 1,
+                "Takeover changed inputs or consumed the template"), slots.get(3),
+                AEItemKey.of(AEItems.LOGIC_PROCESSOR_PRINT.asItem()), 1, 2020);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void extendedInscriberUpgradeBeforeSmashPreservesPaidEnergy(GameTestHelper helper) {
+        if (!net.minecraftforge.fml.ModList.get().isLoaded("expatternprovider")) { helper.succeed(); return; }
+        ExtendedInscriberRecipes.paidEnergyTakeover(helper);
+    }
+
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void installingUpgradeDuringVanillaSmashCompletesSettlement(GameTestHelper helper) {
         var pos = new BlockPos(1, 1, 1);

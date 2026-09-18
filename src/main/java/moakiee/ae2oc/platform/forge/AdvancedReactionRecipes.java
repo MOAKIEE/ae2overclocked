@@ -41,6 +41,21 @@ import net.pedroksl.advanced_ae.recipes.ReactionChamberRecipe;
  * they cover the mixed item/fluid ledger, the single-output item path and the tank-slot-0 fluid output.
  */
 final class AdvancedReactionRecipes {
+    static void paidEnergyTakeover(GameTestHelper helper) {
+        var host = place(helper, new BlockPos(1, 1, 1));
+        var recipe = (ReactionChamberRecipe) helper.getLevel().getRecipeManager()
+                .byKey(ResourceLocation.parse(ITEM_RECIPE)).orElseThrow();
+        MachineProgressVerification.paidEnergyTakeover(helper, host, null, host::getProcessingTime, () -> {
+            inputSlot(host, 0).write(new ResourceAmount<AEKey>(PRINT_LOGIC, ITEMS_PER_OPERATION));
+            inputSlot(host, 1).write(new ResourceAmount<AEKey>(PRINT_SILICON, ITEMS_PER_OPERATION));
+            inputSlot(host, 2).write(new ResourceAmount<AEKey>(REDSTONE, ITEMS_PER_OPERATION));
+            host.getTank().setStack(1, new GenericStack(WATER, WATER_PER_ITEM_OPERATION));
+        }, () -> helper.assertTrue(inputAmount(host, 0) == 0 && inputAmount(host, 1) == 0
+                        && inputAmount(host, 2) == 0 && tank(host, 1) == 0,
+                "Reaction takeover did not consume exact item/fluid inputs"),
+                ManagedItemStorages.slots(host.getOutput()).get(0), LOGIC_PROCESSOR, ITEM_OUTPUT_PER_OPERATION, recipe.getEnergy());
+    }
+
     static void progressSync(GameTestHelper helper) {
         var pos = new BlockPos(1, 1, 1);
         helper.setBlock(pos, ForgeRegistries.BLOCKS.getValue(ResourceLocation.fromNamespaceAndPath("advanced_ae", "reaction_chamber")));

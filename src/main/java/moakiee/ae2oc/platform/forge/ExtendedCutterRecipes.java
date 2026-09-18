@@ -38,6 +38,16 @@ import net.minecraftforge.registries.ForgeRegistries;
  * tests assert the item count, the tank contents and the produced output at every tick.
  */
 final class ExtendedCutterRecipes {
+    static void paidEnergyTakeover(GameTestHelper helper) {
+        var host = place(helper, new BlockPos(1, 1, 1));
+        MachineProgressVerification.paidEnergyTakeover(helper, host, null, host::getProgress, () -> {
+            inputSlot(host).write(new ResourceAmount<AEKey>(BLOCK, 1));
+            host.getTank().setStack(0, new GenericStack(WATER, FLUID_PER_OPERATION));
+        }, () -> helper.assertTrue(inputSlot(host).read() == null && tank(host) == 0,
+                "Cutter takeover did not consume exact item/fluid inputs"), outputSlot(host), PRINT,
+                OUTPUT_PER_OPERATION, 2000);
+    }
+
     static void progressSync(GameTestHelper helper) {
         var pos = new BlockPos(1, 1, 1);
         helper.setBlock(pos, ForgeRegistries.BLOCKS.getValue(ResourceLocation.fromNamespaceAndPath("expatternprovider", "circuit_cutter")));

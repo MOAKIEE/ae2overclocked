@@ -10,6 +10,12 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Ae2Overclocked.MODID)
 @PrefixGameTestTemplate(false)
 public final class CutterGameTests {
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void cutterUpgradePreservesPaidEnergy(GameTestHelper helper) {
+        if (!net.minecraftforge.fml.ModList.get().isLoaded("expatternprovider")) { helper.succeed(); return; }
+        ExtendedCutterRecipes.paidEnergyTakeover(helper);
+    }
+
     @GameTest(template = "empty")
     public static void cutterRestoredBatchUpdatesProgress(GameTestHelper helper) {
         if (!net.minecraftforge.fml.ModList.get().isLoaded("expatternprovider")) { helper.succeed(); return; }

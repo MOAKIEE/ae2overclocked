@@ -58,7 +58,10 @@ public abstract class MixinInscriberOverclock implements InscriberVisualState {
         // A vanilla batch owns its settlement from smash start through finalStep 16. Let upstream
         // finish that transaction before an upgrade can hand subsequent work to the shared processor.
         if (self.isSmash()) return;
-        var result = ae2oc_adapter().tick();
+        var adapter = ae2oc_adapter();
+        // Payment already made by upstream remains part of that recipe, even before smash starts.
+        if (!adapter.hasPendingBatch() && processingTime > 0) return;
+        var result = adapter.tick();
         if (result != null) {
             if (moakiee.ae2oc.compat.ae2.InscriberExport.push(self))
                 result = TickRateModulation.URGENT;

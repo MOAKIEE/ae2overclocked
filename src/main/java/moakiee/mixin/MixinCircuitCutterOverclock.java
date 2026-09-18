@@ -45,11 +45,13 @@ public abstract class MixinCircuitCutterOverclock {
 
     @Inject(method = "tickingRequest", at = @At("HEAD"), cancellable = true)
     private void ae2oc_tick(IGridNode node, int elapsed, CallbackInfoReturnable<TickRateModulation> cir) {
-        var result = ae2oc_adapter().tick();
+        var self = (TileCircuitCutter) (Object) this;
+        var adapter = ae2oc_adapter();
+        if (!adapter.hasPendingBatch() && self.getProgress() > 0) return;
+        var result = adapter.tick();
         if (result != null) {
             if (moakiee.ae2oc.compat.extendedae.CutterExport.push((TileCircuitCutter) (Object) this))
                 result = TickRateModulation.URGENT;
-            var self = (TileCircuitCutter) (Object) this;
             var state = ae2oc_adapter.processing();
             int progress = state == null ? 0 : state.paidProgress(TileCircuitCutter.MAX_PROGRESS);
             boolean working = state != null && !state.finished();

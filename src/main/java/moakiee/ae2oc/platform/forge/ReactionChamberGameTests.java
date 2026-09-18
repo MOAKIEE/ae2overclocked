@@ -10,6 +10,12 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Ae2Overclocked.MODID)
 @PrefixGameTestTemplate(false)
 public final class ReactionChamberGameTests {
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void reactionChamberUpgradePreservesPaidEnergy(GameTestHelper helper) {
+        if (!net.minecraftforge.fml.ModList.get().isLoaded("advanced_ae")) { helper.succeed(); return; }
+        AdvancedReactionRecipes.paidEnergyTakeover(helper);
+    }
+
     @GameTest(template = "empty")
     public static void reactionChamberRestoredBatchUpdatesProgress(GameTestHelper helper) {
         if (!net.minecraftforge.fml.ModList.get().isLoaded("advanced_ae")) { helper.succeed(); return; }

@@ -65,7 +65,8 @@ public final class CutterRecipes implements Supplier<RecipeBatch> {
         int speed = switch (host.getUpgrades().getInstalledUpgrades(AEItems.SPEED_CARD)) {
             case 1 -> 3; case 2 -> 5; case 3 -> 10; case 4 -> 50; default -> 2;
         };
-        int ticks = 200 / speed + 1;
+        // RecipeExecutor settles at progress >= 200; unlike inscribers it does not need to exceed 200.
+        int ticks = (200 + speed - 1) / speed;
         return new RecipeBatch(recipe.getId().toString(), debits,
                 List.of(new ResourceAmount<AEKey>(AEItemKey.of(recipe.output), recipe.output.getCount())), ticks * speed * 10.0, ticks);
     }

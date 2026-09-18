@@ -53,7 +53,9 @@ public abstract class MixinReactionChamberOverclock {
 
     @Inject(method = "tickingRequest", at = @At("HEAD"), cancellable = true)
     private void ae2oc_tick(IGridNode node, int elapsed, CallbackInfoReturnable<TickRateModulation> cir) {
-        var result = ae2oc_adapter().tick();
+        var adapter = ae2oc_adapter();
+        if (!adapter.hasPendingBatch() && processingTime > 0) return;
+        var result = adapter.tick();
         if (result != null) {
             if (moakiee.ae2oc.compat.advancedae.ReactionExport.push((ReactionChamberEntity) (Object) this, this::ae2oc$target))
                 result = TickRateModulation.URGENT;

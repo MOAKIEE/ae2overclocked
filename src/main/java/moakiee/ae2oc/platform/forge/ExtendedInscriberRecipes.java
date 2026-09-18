@@ -28,6 +28,19 @@ import net.minecraftforge.registries.ForgeRegistries;
 
 /** Loaded only when ExtendedAE is present. All four lanes run real upstream recipes. */
 final class ExtendedInscriberRecipes {
+    static void paidEnergyTakeover(GameTestHelper helper) {
+        var pos = new BlockPos(1, 1, 1);
+        helper.setBlock(pos.west(), AEBlocks.CREATIVE_ENERGY_CELL.block());
+        var host = placeForMenuTest(helper);
+        var slots = ManagedItemStorages.slots(host.getIndexInventory(0));
+        MachineProgressVerification.paidEnergyTakeover(helper, host, "ae2ocThread0", () -> host.getProcessingTime(0), () -> {
+            slots.get(0).write(new ResourceAmount<AEKey>(AEItemKey.of(AEItems.LOGIC_PROCESSOR_PRESS.asItem()), 1));
+            slots.get(2).write(new ResourceAmount<AEKey>(AEItemKey.of(Items.GOLD_INGOT), 1));
+        }, () -> helper.assertTrue(slots.get(2).read() == null && slots.get(0).read().amount() == 1,
+                "Lane takeover changed inputs or consumed the template"), slots.get(3),
+                AEItemKey.of(AEItems.LOGIC_PROCESSOR_PRINT.asItem()), 1, 2020);
+    }
+
     static void pageSelectionDisablesHiddenLanes(GameTestHelper helper) {
         var machine = placeForMenuTest(helper);
         var player = helper.makeMockPlayer();
